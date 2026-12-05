@@ -34,7 +34,7 @@
     <figure class="r-chart" id="bars"></figure>
   </div>
   <div class="r-key"><span><i class="sw sw--hatch-grey"></i>Territori occupati non rilevati (Crimea) o quasi senza intervistati (regione di Luhans’k)</span></div>
-  <p class="r-note">Mappa schematica: ogni quadrato è una regione (oblast) dell’Ucraina, nella posizione approssimativa. L’indagine esclude i territori occupati e i cittadini rifugiatisi all’estero dopo il 24 febbraio 2022: nelle regioni di Donec’k, Zaporižžja e Cherson sono rilevati solo i residenti nelle aree sotto il controllo di Kyiv.</p>
+  <p class="r-note">Mappa schematica: ogni quadrato è una regione (oblast) dell’Ucraina, nella posizione approssimativa. L’indagine esclude i territori occupati e i cittadini rifugiatisi all’estero dopo il 24 febbraio 2022: nelle regioni di Donec’k, Zaporižžja e Cherson sono rilevati solo i residenti nelle aree sotto il controllo di Kiev.</p>
 
   <footer class="r-foot">
     <span>Fonte: Kyiv International Institute of Sociology (KIIS), indagine maggio-giugno 2026</span>
@@ -51,7 +51,7 @@
   function step(v) { for (var i = 0; i < BREAKS.length; i++) if (v >= BREAKS[i]) return i + 1; return 5; }
   function ink(st) { return st <= 2 ? "var(--bg)" : (st === 3 ? "#ffffff" : "var(--ink)"); }
   // dove scrivere l'etichetta di ciascuna macroarea (colonna, riga del centro)
-  var ANCHOR = { "Ovest": [1, 1], "Kyiv": [3, 1], "Centro-Nord": [4.5, 0.5], "Basso Dnipro": [5, 2.5], "Sud": [3.5, 3], "Est": [6, 1.5] };
+  var ANCHOR = { "Ovest": [1, 1], "Kiev": [3, 1], "Centro-Nord": [4.5, 0.5], "Basso Dnipro": [5, 2.5], "Sud": [3.5, 3], "Est": [6, 1.5] };
 
   Promise.all([R.loadCSV("../data/ucraina-macroaree.csv"), R.loadCSV("../data/ucraina-oblast.csv")]).then(function (res) {
     var macro = res[0].map(function (r) {
