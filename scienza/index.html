@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La lingua della scienza – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .band { fill: var(--rule); opacity: .55; }
+  :root[data-theme="dark"] .band { opacity: .8; }
+  .band-label { font-size: 11px; fill: var(--ink-2); }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">In un secolo l’inglese diventa la lingua della scienza</h1>
+    <p class="r-sub">Quota delle pubblicazioni scientifiche nelle quattro principali lingue della ricerca, in % sul totale, 1880-1980</p>
+  </header>
+
+  <figure class="r-chart" id="chart"></figure>
+  <p class="r-note" id="note-1900"></p>
+
+  <figure class="r-chart" id="nat">
+    <p class="r-chart__head">Solo scienze naturali</p>
+    <p class="r-chart__sub">Quota degli articoli in inglese, in %. Rilevazione diversa da quella del grafico sopra</p>
+  </figure>
+
+  <footer class="r-foot">
+    <span>Fonte: R. E. Hamel, «AILA Review» 20, 2007, su dati Tsunoda (1983) e Ammon (1998)</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var LANGS = [
+    { k: "Inglese", c: "var(--blue)", w: 2.5 },
+    { k: "Tedesco", c: "var(--grey-1)", w: 1.75 },
+    { k: "Francese", c: "var(--grey-3)", w: 1.75 },
+    { k: "Russo", c: "var(--grey-4)", w: 1.75 }
+  ];
+  var EVENTS = [
+    { t: "band", a: 1914, b: 1918, long: "Prima guerra mondiale", short: "I guerra" },
+    { t: "band", a: 1939, b: 1945, long: "Seconda guerra mondiale", short: "II guerra" },
+    { t: "line", a: 1947, long: "Inizio della Guerra fredda", short: "Guerra fredda" }
+  ];
+  function dec(v) { return Math.round(v) === v ? 0 : (Math.round(v * 10) === v * 10 ? 1 : 2); }
+  function pf(v) { return fmt(v, dec(v)) + "%"; }
+
+  Promise.all([R.loadCSV("../data/scienza-lingue.csv"), R.loadCSV("../data/scienze-naturali.csv")]).then(function (res) {
+    var data = res[0].map(function (r) {
+      var o = { year: +r["Anno"] };
+      LANGS.forEach(function (l) { o[l.k] = R.num(r[l.k]); });
+      return o;
+    });
+    var nat = res[1].map(function (r) { return { year: r["Anno"], v: R.num(r["Quota inglese (%)"]) }; });
+    var first = data[0], last = data[data.length - 1];
+    var years = data.map(function (d) { return d.year; });
+    var missing = d3.range(first.year, last.year + 1, 10).filter(function (y) { return years.indexOf(y) < 0; });
+    d3.select("#note-1900").text(missing.length ? "Il dato del " + missing.join(", ") + " non è disponibile nella rilevazione originale: la linea unisce il " +
+      (missing[0] - 10) + " al " + (missing[0] + 10) + "." : "");
+    // sorpasso del tedesco
+    var over = data.filter(function (d) { return d.Tedesco > d.Inglese; });
+    var peak = d3.greatest(over, function (d) { return d.Tedesco - d.Inglese; });
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host);
+    var clear = function () {};
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var m = { top: 34, right: narrow ? 84 : 118, bottom: 30, left: 30 };
+      var H = narrow ? 330 : 400;
+      var w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleLinear().domain([first.year, last.year]).range([0, w]);
+      var y = d3.scaleLinear().domain([0, 70]).range([h, 0]);
+      var ticks = d3.range(0, 71, narrow ? 20 : 10);
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a linee: la quota delle pubblicazioni scientifiche in inglese passa dal " + pf(first.Inglese) + " nel " + first.year +
+          " al " + pf(last.Inglese) + " nel " + last.year + ". Nel " + peak.year + " il tedesco, con il " + pf(peak.Tedesco) + ", supera l'inglese. Il francese scende dal " +
+          pf(first.Francese) + " al " + pf(last.Francese) + ", il russo sale fino al " + pf(d3.max(data, function (d) { return d.Russo; })) + ".");
+      svg.append("title").text("Quota delle pubblicazioni scientifiche per lingua, 1880-1980");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+
+      // eventi
+      var ev = g.append("g");
+      EVENTS.forEach(function (e, i) {
+        if (e.t === "band") {
+          ev.append("rect").attr("class", "band").attr("x", x(e.a)).attr("width", x(e.b) - x(e.a)).attr("y", 0).attr("height", h);
+        } else {
+          ev.append("line").attr("x1", Math.round(x(e.a)) + .5).attr("x2", Math.round(x(e.a)) + .5).attr("y1", 0).attr("y2", h)
+            .style("stroke", "var(--ink-2)").attr("stroke-dasharray", "3 3").attr("stroke-width", .75);
+        }
+        var cx = e.t === "band" ? (x(e.a) + x(e.b)) / 2 : x(e.a);
+        var lab = narrow ? e.short : e.long;
+        var t = ev.append("text").attr("class", "band-label").attr("x", cx).attr("text-anchor", "middle").text(lab);
+        if (e.t === "line") t.attr("x", cx + 5).attr("text-anchor", "start").attr("y", y(68));
+        else t.attr("y", -m.top + 12);
+        t.call(R.wrap, narrow ? 60 : 92);
+      });
+
+      // griglia
+      g.append("g").attr("class", "grid").selectAll("line").data(ticks).join("line")
+        .attr("x1", 0).attr("x2", w)
+        .attr("y1", function (d) { return Math.round(y(d)) + .5; }).attr("y2", function (d) { return Math.round(y(d)) + .5; })
+        .attr("class", function (d) { return d === 0 ? "baseline" : null; });
+      g.append("g").selectAll("text").data(ticks).join("text").attr("class", "tick-label")
+        .attr("x", -6).attr("y", function (d) { return y(d); }).attr("dy", "0.35em").attr("text-anchor", "end")
+        .text(function (d, i) { return d === ticks[ticks.length - 1] ? d + "%" : d; });
+      var xt = narrow ? [1880, 1900, 1920, 1940, 1960, 1980] : d3.range(1880, 1981, 10);
+      var xa = g.append("g").attr("transform", "translate(0," + h + ")");
+      xa.selectAll("line").data(xt).join("line").attr("x1", function (d) { return Math.round(x(d)) + .5; })
+        .attr("x2", function (d) { return Math.round(x(d)) + .5; }).attr("y1", 0).attr("y2", 5).style("stroke", "var(--ink)");
+      xa.selectAll("text").data(xt).join("text").attr("class", "tick-label").attr("x", function (d) { return x(d); }).attr("y", 20)
+        .attr("text-anchor", "middle").text(function (d) { return d; });
+
+      // linee
+      var lines = g.append("g").selectAll("path").data(LANGS.slice().reverse()).join("path").attr("class", "mark")
+        .style("fill", "none").style("stroke", function (l) { return l.c; }).attr("stroke-width", function (l) { return l.w; })
+        .attr("stroke-linejoin", "round").attr("stroke-linecap", "round")
+        .attr("d", function (l) {
+          return d3.line().curve(d3.curveMonotoneX).x(function (d) { return x(d.year); }).y(function (d) { return y(d[l.k]); })(data);
+        });
+      lines.each(function () {
+        var s = d3.select(this), L = this.getTotalLength();
+        R.enter(s, phase, function (q) { q.attr("stroke-dasharray", L + " " + L).attr("stroke-dashoffset", L); },
+          function (q) { q.attr("stroke-dashoffset", 0); });
+      });
+
+      // punti
+      var ptsData = [];
+      data.forEach(function (d) { LANGS.forEach(function (l) { ptsData.push({ d: d, l: l }); }); });
+      var pts = g.append("g").selectAll("circle").data(ptsData).join("circle").attr("class", "mark")
+        .attr("cx", function (p) { return x(p.d.year); }).attr("cy", function (p) { return y(p.d[p.l.k]); })
+        .attr("r", function (p) { return p.l.k === "Inglese" ? 3.5 : 2.5; })
+        .style("fill", function (p) { return p.l.c; }).style("stroke", "var(--bg)").attr("stroke-width", 1);
+      pts.each(function (p) {
+        R.enter(d3.select(this), phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, (x(p.d.year) / w) * R.DUR);
+      });
+
+      // etichette dirette a destra, senza sovrapposizioni
+      var labs = LANGS.map(function (l) { return { l: l, y: y(last[l.k]) }; }).sort(function (a, b) { return a.y - b.y; });
+      for (var it = 0; it < 30; it++) {
+        for (var i = 1; i < labs.length; i++) {
+          var gap = labs[i].y - labs[i - 1].y;
+          if (gap < 30) { var d = (30 - gap) / 2; labs[i].y += d; labs[i - 1].y -= d; }
+        }
+      }
+      var lg = g.append("g");
+      labs.forEach(function (o) {
+        var t = lg.append("g").attr("transform", "translate(" + (w + 8) + "," + o.y + ")");
+        t.append("text").attr("class", "series-label").attr("dy", "-0.15em")
+          .style("fill", o.l.k === "Inglese" ? "var(--blue)" : "var(--ink)").text(o.l.k);
+        t.append("text").attr("class", "series-label--sub").attr("dy", "1.05em").text(pf(last[o.l.k]));
+      });
+      R.enter(lg, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * .85);
+
+      // annotazione: il sorpasso del tedesco
+      var an = g.append("g").attr("class", "anno");
+      var px = x(peak.year), py = y(peak.Tedesco);
+      var tx = 0, ty = y(narrow ? 66 : 64);
+      var at = an.append("text").attr("x", tx).attr("y", ty);
+      at.append("tspan").attr("class", "em").attr("font-weight", 600).text(peak.year + ": ");
+      at.append("tspan").text("il tedesco supera l’inglese" + (narrow ? "" : ", " + fmt(peak.Tedesco, 0) + "% contro " + fmt(peak.Inglese, 1) + "%"));
+      at.call(R.wrap, Math.min(narrow ? 118 : 190, px - 12));
+      var bb = at.node().getBBox();
+      an.append("path").attr("d", "M" + (bb.x + bb.width + 4) + "," + (ty - 4) + "H" + px + "V" + (py - 5));
+      an.append("circle").attr("cx", px).attr("cy", py).attr("r", 1.75);
+      R.enter(an, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * .7);
+
+      // interazione
+      var cross = g.append("line").attr("class", "crosshair").attr("y1", 0).attr("y2", h).style("opacity", 0);
+      clear = function () { cross.style("opacity", 0); pts.classed("is-dimmed", false); };
+      g.append("rect").attr("class", "hit").attr("x", -10).attr("y", 0).attr("width", w + 20).attr("height", h)
+        .on("pointermove pointerdown", function (e) {
+          var mx = d3.pointer(e, g.node())[0];
+          var d = d3.least(data, function (q) { return Math.abs(x(q.year) - mx); });
+          cross.attr("x1", x(d.year)).attr("x2", x(d.year)).style("opacity", 1);
+          pts.classed("is-dimmed", function (p) { return p.d !== d; });
+          tip.show(R.tipHTML({
+            title: String(d.year),
+            rows: LANGS.slice().sort(function (a, b) { return d[b.k] - d[a.k]; }).map(function (l) { return [l.k, pf(d[l.k])]; })
+          }), x(d.year) + m.left, y(d3.max(LANGS, function (l) { return d[l.k]; })) + m.top);
+        })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+
+    // ===== Scienze naturali =====
+    var host2 = document.getElementById("nat");
+    var tip2 = R.tooltip(host2), clear2 = function () {};
+    R.dismissOutside(host2, function () { tip2.hide(); clear2(); });
+    var lastN = nat[nat.length - 1];
+    R.responsive(host2, function (W, phase) {
+      var labW = 46, row = 34, bh = 22;
+      var m = { top: 2, right: 8, bottom: 2, left: labW };
+      var H = m.top + m.bottom + row * nat.length;
+      var w = W - m.left - m.right;
+      var x = d3.scaleLinear().domain([0, 100]).range([0, w - 52]);
+      d3.select(host2).select("svg").remove();
+      var svg = d3.select(host2).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a barre: nelle scienze naturali gli articoli in inglese passano dal " + pf(nat[0].v) + " nel " + nat[0].year + " al " + pf(lastN.v) + " nel " + lastN.year + ".");
+      svg.append("title").text("Quota di articoli in inglese nelle scienze naturali");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+      var yy = function (i) { return i * row + (row - bh) / 2; };
+      g.append("g").selectAll("text").data(nat).join("text").attr("class", "tick-label").attr("x", -labW).attr("y", function (d, i) { return yy(i) + bh / 2; })
+        .attr("dy", "0.35em").style("font-weight", function (d) { return d === lastN ? 600 : null; }).style("fill", function (d) { return d === lastN ? "var(--ink)" : null; })
+        .text(function (d) { return d.year; });
+      var bars = g.append("g").selectAll("path").data(nat).join("path").attr("class", "mark")
+        .style("fill", function (d) { return d === lastN ? "var(--blue)" : "var(--grey-4)"; });
+      R.enter(bars, phase, function (s) { s.attr("d", function (d, i) { return R.barPathH(0, yy(i), 0, bh, 2); }); },
+        function (s) {
+          if (s.attrTween) s.attrTween("d", function (d) { var i = nat.indexOf(d); return function (t) { return R.barPathH(0, yy(i), x(d.v) * t, bh, 2); }; });
+          else s.attr("d", function (d, i) { return R.barPathH(0, yy(i), x(d.v), bh, 2); });
+        });
+      var vals = g.append("g").selectAll("text").data(nat).join("text").attr("class", "val-label mark")
+        .attr("x", function (d) { return x(d.v) + 7; }).attr("y", function (d, i) { return yy(i) + bh / 2; }).attr("dy", "0.35em");
+      vals.each(function (d) { R.countUp(d3.select(this), d.v, function (v) { return fmt(v, 1) + "%"; }, phase); });
+      g.append("line").attr("class", "baseline").attr("x1", .5).attr("x2", .5).attr("y1", 0).attr("y2", row * nat.length);
+      clear2 = function () { bars.classed("is-dimmed", false); vals.classed("is-dimmed", false); };
+      g.append("g").selectAll("rect").data(nat).join("rect").attr("class", "hit").attr("x", -labW).attr("width", W)
+        .attr("y", function (d, i) { return i * row; }).attr("height", row)
+        .on("pointerenter pointerdown", function (e, d) {
+          bars.classed("is-dimmed", function (q) { return q !== d; }); vals.classed("is-dimmed", function (q) { return q !== d; });
+          tip2.show(R.tipHTML({ title: "Scienze naturali, " + d.year, value: fmt(d.v, 1) + "%", unit: "in inglese",
+            note: "Abstract internazionali di biologia, chimica, fisica, medicina e matematica (Ammon, 1998)" }), x(d.v) + m.left, yy(nat.indexOf(d)) + m.top);
+        })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip2.hide(); clear2(); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

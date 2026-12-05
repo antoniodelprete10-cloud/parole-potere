@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L’Ucraina e la lingua di Mosca – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .ev-label { font-size: 12px; fill: var(--ink-2); }
+  .sw--dash { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink-2); }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Dopo l’invasione quasi due ucraini su tre vogliono escludere il russo</h1>
+    <p class="r-sub">Risposte alla domanda «Quale dovrebbe essere la politica dello Stato sulla lingua russa in Ucraina?», in % degli intervistati</p>
+  </header>
+
+  <div class="r-big" id="big" aria-hidden="true">
+    <span class="r-big__num" id="big-num">&nbsp;</span>
+    <span class="r-big__label" id="big-label"></span>
+  </div>
+
+  <figure class="r-chart" id="chart"></figure>
+  <div class="r-key"><span><i class="sw sw--dash"></i>Anni senza rilevazione: la linea unisce due indagini lontane nel tempo</span></div>
+  <p class="r-note" id="note"></p>
+
+  <footer class="r-foot">
+    <span>Fonte: Kyiv International Institute of Sociology (KIIS), giugno 2026</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var S = [
+    { k: "Escludere dalle comunicazioni ufficiali", lab: "Escludere il russo dalle comunicazioni ufficiali", short: "Escluderlo", c: "var(--red)", w: 2.75 },
+    { k: "Ufficiale nelle regioni che lo vogliono", lab: "Ufficiale nelle regioni che lo vogliono", short: "Ufficiale nelle regioni", c: "var(--grey-2)", w: 2 },
+    { k: "Seconda lingua di Stato", lab: "Seconda lingua di Stato", short: "Seconda lingua di Stato", c: "var(--blue)", w: 2 }
+  ];
+  var EV = [{ y: 2014, long: "Annessione russa della Crimea", short: "Crimea" }, { y: 2022, long: "Invasione su vasta scala", short: "Invasione" }];
+  var pf = function (v) { return fmt(v, 0) + "%"; };
+
+  R.loadCSV("../data/ucraina-russo.csv").then(function (rows) {
+    var data = rows.map(function (r) {
+      var o = { year: +r["Anno"], dk: R.num(r["Difficile rispondere"]) };
+      S.forEach(function (s) { o[s.k] = R.num(r[s.k]); });
+      return o;
+    });
+    var first = data[0], last = data[data.length - 1], E = S[0].k;
+    var preWar = data.filter(function (d) { return d.year < 2022; });
+    var lastPre = preWar[preWar.length - 1];
+
+    // big number
+    var bn = d3.select("#big-num");
+    d3.select("#big-label").text("vuole escludere il russo dalle comunicazioni ufficiali in tutto il Paese (" + last.year + "). Nel " +
+      lastPre.year + " era il " + pf(lastPre[E]) + ", nel " + first.year + " il " + pf(first[E]));
+    if (R.reduced) bn.text(pf(last[E]));
+    else { bn.text(pf(0)); R.onFirstView(document.getElementById("big"), function () { R.countUp(bn, last[E], pf, "play"); }); }
+    d3.select("#note").text("Indagini telefoniche su adulti residenti nei territori sotto il controllo di Kyiv; dal 2022 sono esclusi i territori occupati e i cittadini rifugiatisi all’estero. La quota restante risponde «difficile dire».");
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host), clear = function () {};
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+    var uid = 0;
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var m = { top: 46, right: narrow ? 92 : 150, bottom: 30, left: 30 };
+      var H = narrow ? 320 : 380;
+      var w = W - m.left - m.right, h = H - m.top - m.bottom;
+      var x = d3.scaleLinear().domain([first.year, last.year]).range([0, w]);
+      var y = d3.scaleLinear().domain([0, 70]).range([h, 0]);
+      var ticks = d3.range(0, 71, narrow ? 20 : 10);
+      uid++;
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a linee: gli ucraini favorevoli a escludere il russo dalle comunicazioni ufficiali passano dal " + pf(first[E]) + " nel " + first.year +
+          " al " + pf(lastPre[E]) + " nel " + lastPre.year + " e al " + pf(last[E]) + " nel " + last.year + ". Chi vuole il russo seconda lingua di Stato scende dal " +
+          pf(first[S[2].k]) + " al " + pf(last[S[2].k]) + ".");
+      svg.append("title").text("Opinioni degli ucraini sullo status della lingua russa, " + first.year + "-" + last.year);
+      var defs = svg.append("defs");
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+
+      // griglia
+      g.append("g").attr("class", "grid").selectAll("line").data(ticks).join("line").attr("x1", 0).attr("x2", w)
+        .attr("y1", function (d) { return Math.round(y(d)) + .5; }).attr("y2", function (d) { return Math.round(y(d)) + .5; })
+        .attr("class", function (d) { return d === 0 ? "baseline" : null; });
+      g.append("g").selectAll("text").data(ticks).join("text").attr("class", "tick-label").attr("x", -6).attr("y", function (d) { return y(d); })
+        .attr("dy", "0.35em").attr("text-anchor", "end").text(function (d) { return d === ticks[ticks.length - 1] ? d + "%" : d; });
+      var xt = data.map(function (d) { return d.year; });
+      var xa = g.append("g").attr("transform", "translate(0," + h + ")");
+      xa.selectAll("line").data(xt).join("line").attr("x1", function (d) { return Math.round(x(d)) + .5; }).attr("x2", function (d) { return Math.round(x(d)) + .5; })
+        .attr("y1", 0).attr("y2", 5).style("stroke", "var(--ink)");
+      xa.selectAll("text").data(xt).join("text").attr("class", "tick-label").attr("y", 20).attr("x", function (d) { return x(d); })
+        .attr("text-anchor", function (d, i) { return narrow && i === 1 ? "end" : (narrow && i === 2 ? "start" : (narrow && i === 3 ? "end" : (narrow && i === 4 ? "start" : "middle"))); })
+        .text(function (d) { return narrow ? "’" + String(d).slice(2) : d; });
+
+      // eventi: anno e descrizione a sinistra della linea, sopra il grafico
+      var ev = g.append("g").attr("class", "anno");
+      EV.forEach(function (e, i) {
+        var ex = Math.round(x(e.y)) + .5;
+        var right = narrow && i === 1, tx = right ? ex + 6 : ex - 6, anc = right ? "start" : "end";
+        ev.append("line").attr("class", "dash").attr("x1", ex).attr("x2", ex).attr("y1", -m.top + 4).attr("y2", h);
+        ev.append("text").attr("class", "ev-label").attr("x", tx).attr("y", -m.top + 13).attr("text-anchor", anc)
+          .style("fill", "var(--ink)").attr("font-weight", 600).text(e.y);
+        ev.append("text").attr("class", "ev-label").attr("x", tx).attr("y", -m.top + 30).attr("text-anchor", anc)
+          .text(narrow ? e.short : e.long);
+      });
+      R.enter(ev, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * .3);
+
+      // linee: tratto pieno tra rilevazioni vicine, tratteggio sui buchi
+      var solidRanges = [], dashRanges = [];
+      for (var i = 1; i < data.length; i++) {
+        var r = [x(data[i - 1].year), x(data[i].year)];
+        (data[i].year - data[i - 1].year > 2 ? dashRanges : solidRanges).push(r);
+      }
+      function clip(id, ranges) {
+        var cp = defs.append("clipPath").attr("id", id);
+        ranges.forEach(function (r) { cp.append("rect").attr("x", r[0]).attr("width", r[1] - r[0]).attr("y", -20).attr("height", h + 40); });
+        return "url(#" + id + ")";
+      }
+      var cs = clip("solid" + uid, solidRanges), cd = clip("dash" + uid, dashRanges);
+      var reveal = defs.append("clipPath").attr("id", "rev" + uid).append("rect").attr("x", -10).attr("y", -20).attr("height", h + 40);
+      R.enter(reveal, phase, function (s) { s.attr("width", 0); }, function (s) { s.attr("width", w + 20); });
+      var lg = g.append("g").attr("clip-path", "url(#rev" + uid + ")");
+      var lines = lg.selectAll("g").data(S.slice().reverse()).join("g").attr("class", "mark");
+      lines.each(function (s) {
+        var gg = d3.select(this);
+        var dd = d3.line().curve(d3.curveMonotoneX).x(function (d) { return x(d.year); }).y(function (d) { return y(d[s.k]); })(data);
+        gg.append("path").attr("d", dd).attr("clip-path", cd).style("fill", "none").style("stroke", s.c).attr("stroke-width", s.w * .8).attr("stroke-dasharray", "4 4");
+        gg.append("path").attr("d", dd).attr("clip-path", cs).style("fill", "none").style("stroke", s.c).attr("stroke-width", s.w).attr("stroke-linecap", "round");
+        gg.selectAll("circle").data(data).join("circle").attr("cx", function (d) { return x(d.year); }).attr("cy", function (d) { return y(d[s.k]); })
+          .attr("r", s.k === E ? 4 : 3.25).style("fill", s.c).style("stroke", "var(--bg)").attr("stroke-width", 1.25);
+      });
+
+      // etichette dirette
+      var labs = S.map(function (s) { return { s: s, y: y(last[s.k]) }; }).sort(function (a, b) { return a.y - b.y; });
+      var lw = narrow ? 84 : 140;
+      var lab = g.append("g");
+      labs.forEach(function (o) {
+        var t = lab.append("text").attr("class", "series-label").attr("x", w + 8).attr("y", o.y).attr("dy", "0.35em")
+          .style("fill", o.s.k === E ? "var(--red)" : "var(--ink)").text(pf(last[o.s.k]) + " " + (narrow ? o.s.short : o.s.lab));
+        t.call(R.wrap, lw);
+        o.n = +t.attr("data-lines"); o.t = t;
+      });
+      // evita sovrapposizioni
+      for (var it = 0; it < 40; it++) {
+        for (var j = 1; j < labs.length; j++) {
+          var need = labs[j - 1].n * 17 + 6, gap = labs[j].y - labs[j - 1].y;
+          if (gap < need) { var dlt = (need - gap) / 2; labs[j].y += dlt; labs[j - 1].y -= dlt; }
+        }
+        labs[labs.length - 1].y = Math.min(labs[labs.length - 1].y, h - 2 - (labs[labs.length - 1].n - 1) * 17);
+      }
+      labs.forEach(function (o) { o.t.attr("transform", "translate(0," + (o.y - y(last[o.s.k])) + ")"); });
+      R.enter(lab, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * .85);
+
+      // interazione
+      var cross = g.append("line").attr("class", "crosshair").attr("y1", 0).attr("y2", h).style("opacity", 0);
+      var dots = lg.selectAll("circle");
+      clear = function () { cross.style("opacity", 0); dots.classed("is-dimmed", false); };
+      g.append("rect").attr("class", "hit").attr("x", -10).attr("y", 0).attr("width", w + 20).attr("height", h)
+        .on("pointermove pointerdown", function (e) {
+          var mx = d3.pointer(e, g.node())[0];
+          var d = d3.least(data, function (q) { return Math.abs(x(q.year) - mx); });
+          cross.attr("x1", x(d.year)).attr("x2", x(d.year)).style("opacity", 1);
+          dots.classed("is-dimmed", function (q) { return q !== d; });
+          tip.show(R.tipHTML({
+            title: String(d.year),
+            rows: S.map(function (s) { return [s.lab, pf(d[s.k])]; }).concat([["Difficile dire", pf(d.dk)]]),
+            note: d.year >= 2022 ? "Esclusi territori occupati e rifugiati all’estero" : null
+          }), x(d.year) + m.left, y(d3.max(S, function (s) { return d[s.k]; })) + m.top);
+        })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

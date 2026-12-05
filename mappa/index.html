@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La geografia del rifiuto – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .geo { display: flex; gap: 28px; align-items: flex-start; margin-top: 28px; }
+  .geo > .r-chart { margin: 0; min-width: 0; }
+  #map { flex: 1 1 auto; }
+  #bars { flex: 0 0 230px; }
+  @media (max-width: 599px) { .geo { flex-direction: column; gap: 24px; } #bars, #map { flex: none; width: 100%; } }
+  .tile-label { font-size: 12px; font-weight: 600; pointer-events: none; }
+  .tile-label tspan.v { font-weight: 700; }
+  .tile { transition: opacity 180ms ease; shape-rendering: crispEdges; }
+  .sw--hatch-grey { background: repeating-linear-gradient(135deg, var(--grey-4) 0 2px, var(--bg) 2px 4px); border: 1px solid var(--grey-4); }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Più si va verso ovest, più si rifiuta il russo</h1>
+    <p class="r-sub">Ucraini favorevoli a escludere il russo dalle comunicazioni ufficiali in tutto il Paese, per macroarea, in % degli intervistati, 2026</p>
+  </header>
+
+  <div class="geo">
+    <figure class="r-chart" id="map"></figure>
+    <figure class="r-chart" id="bars"></figure>
+  </div>
+  <div class="r-key"><span><i class="sw sw--hatch-grey"></i>Territori occupati non rilevati (Crimea) o quasi senza intervistati (regione di Luhans’k)</span></div>
+  <p class="r-note">Mappa schematica: ogni quadrato è una regione (oblast) dell’Ucraina, nella posizione approssimativa. L’indagine esclude i territori occupati e i cittadini rifugiatisi all’estero dopo il 24 febbraio 2022: nelle regioni di Donec’k, Zaporižžja e Cherson sono rilevati solo i residenti nelle aree sotto il controllo di Kyiv.</p>
+
+  <footer class="r-foot">
+    <span>Fonte: Kyiv International Institute of Sociology (KIIS), indagine maggio-giugno 2026</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, pf = function (v) { return fmt(v, 0) + "%"; };
+  var KEY = "Escludere dalle comunicazioni ufficiali";
+  // classi di valore -> passo della scala blu (1 = più intenso)
+  var BREAKS = [70, 60, 50, 40];
+  function step(v) { for (var i = 0; i < BREAKS.length; i++) if (v >= BREAKS[i]) return i + 1; return 5; }
+  function ink(st) { return st <= 2 ? "var(--bg)" : (st === 3 ? "#ffffff" : "var(--ink)"); }
+  // dove scrivere l'etichetta di ciascuna macroarea (colonna, riga del centro)
+  var ANCHOR = { "Ovest": [1, 1], "Kyiv": [3, 1], "Centro-Nord": [4.5, 0.5], "Basso Dnipro": [5, 2.5], "Sud": [3.5, 3], "Est": [6, 1.5] };
+
+  Promise.all([R.loadCSV("../data/ucraina-macroaree.csv"), R.loadCSV("../data/ucraina-oblast.csv")]).then(function (res) {
+    var macro = res[0].map(function (r) {
+      return { k: r["Macroarea"], v: R.num(r[KEY]), reg: R.num(r["Ufficiale nelle regioni che lo vogliono"]), sec: R.num(r["Seconda lingua di Stato"]), dk: R.num(r["Difficile rispondere"]) };
+    }).sort(function (a, b) { return b.v - a.v; });
+    var byK = {}; macro.forEach(function (d) { d.st = step(d.v); byK[d.k] = d; });
+    var tiles = res[1].map(function (r) { return { k: r["Oblast"], m: byK[r["Macroarea"]] || null, c: +r["Col"], r: +r["Riga"], note: r["Nota"] }; });
+    tiles.forEach(function (t) { t.hatch = !t.m || /quasi nessun/i.test(t.note); });
+    var cols = d3.max(tiles, function (t) { return t.c; }) + 1, rowsN = d3.max(tiles, function (t) { return t.r; }) + 1;
+    var top = macro[0], bot = macro[macro.length - 1];
+    var active = null, listeners = [];
+    function setActive(m) { active = m; listeners.forEach(function (f) { f(); }); }
+
+    function tipFor(m, extra) {
+      return R.tipHTML({ title: extra ? extra.k : m.k, value: pf(m.v), unit: "escluderebbe il russo",
+        rows: [["Ufficiale nelle regioni che lo vogliono", pf(m.reg)], ["Seconda lingua di Stato", pf(m.sec)], ["Difficile dire", pf(m.dk)]],
+        note: extra ? "Macroarea " + m.k + (extra.note ? ". " + extra.note : "") : null });
+    }
+
+    // ===== mappa a quadrati =====
+    var host = document.getElementById("map");
+    var tip = R.tooltip(host);
+    R.dismissOutside(host, function () { tip.hide(); setActive(null); });
+    var uid = 0;
+    R.responsive(host, function (W, phase) {
+      uid++;
+      var gap = 4, s = Math.min(Math.floor((W - (cols - 1) * gap) / cols), 58);
+      var H = rowsN * (s + gap);
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", cols * (s + gap)).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Mappa schematica dell'Ucraina: i favorevoli a escludere il russo dalle comunicazioni ufficiali sono il " + pf(top.v) + " a " +
+          top.k.toLowerCase() + " e il " + pf(bot.v) + " a " + bot.k.toLowerCase() + ". " + macro.map(function (m) { return m.k + " " + pf(m.v); }).join(", ") + ".");
+      svg.append("title").text("Favorevoli a escludere il russo per macroarea, 2026");
+      var defs = svg.append("defs");
+      var pt = defs.append("pattern").attr("id", "hg" + uid).attr("patternUnits", "userSpaceOnUse").attr("width", 5).attr("height", 5).attr("patternTransform", "rotate(45)");
+      pt.append("rect").attr("width", 5).attr("height", 5).style("fill", "var(--bg)");
+      pt.append("rect").attr("width", 2).attr("height", 5).style("fill", "var(--grey-4)");
+      var X = function (c) { return c * (s + gap); }, Y = function (r) { return r * (s + gap); };
+      // le regioni della stessa macroarea si fondono in un unico blocco; tra macroaree resta uno spazio
+      var grp = function (t) { return (t.hatch ? "h:" : "") + (t.m ? t.m.k : "-") + ":" + (t.hatch ? t.k : ""); };
+      var at = {}; tiles.forEach(function (t) { at[t.c + "," + t.r] = t; });
+      var same = function (t, dc, dr) { var n = at[(t.c + dc) + "," + (t.r + dr)]; return n && grp(n) === grp(t); };
+      var cells = svg.append("g").selectAll("path").data(tiles).join("path").attr("class", "tile")
+        .attr("d", function (t) {
+          var x0 = X(t.c), y0 = Y(t.r), ww = s + (same(t, 1, 0) ? gap : 0), hh = s + (same(t, 0, 1) ? gap : 0);
+          var d = "M" + x0 + "," + y0 + "h" + ww + "v" + hh + "h" + (-ww) + "Z";
+          if (same(t, 1, 0) && same(t, 0, 1) && same(t, 1, 1)) d += "M" + (x0 + s) + "," + (y0 + s) + "h" + gap + "v" + gap + "h" + (-gap) + "Z";
+          return d;
+        })
+        .style("fill", function (t) { return t.hatch ? "url(#hg" + uid + ")" : "var(--blue-" + t.m.st + ")"; })
+        .style("stroke", function (t) { return t.hatch ? (t.m ? "var(--blue-" + t.m.st + ")" : "var(--grey-4)") : null; })
+        .attr("stroke-width", function (t) { return t.hatch ? 1.5 : 0; });
+      cells.each(function (t) {
+        R.enter(d3.select(this), phase, function (q) { q.style("opacity", 0); }, function (q) { q.style("opacity", 1); }, t.c * 50);
+      });
+
+      // etichette delle macroaree
+      var narrow = s < 48;
+      var labs = svg.append("g").selectAll("text").data(macro).join("text").attr("class", "tile-label").attr("text-anchor", "middle")
+        .attr("x", function (m) { return X(ANCHOR[m.k][0]) + s / 2; }).attr("y", function (m) { return Y(ANCHOR[m.k][1]) + s / 2; })
+        .style("fill", function (m) { return ink(m.st); });
+      labs.each(function (m) {
+        var t = d3.select(this);
+        var parts = m.k === "Basso Dnipro" ? ["Basso", "Dnipro"] : [m.k];
+        parts.forEach(function (p, i) {
+          t.append("tspan").attr("x", t.attr("x")).attr("dy", i === 0 ? (-0.25 - (parts.length - 1) * 0.6) + "em" : "1.2em")
+            .style("font-size", narrow ? "10px" : null).style("font-weight", 500).text(p);
+        });
+        t.append("tspan").attr("class", "v").attr("x", t.attr("x")).attr("dy", "1.2em").style("font-size", narrow ? "12px" : "14px").text(pf(m.v));
+      });
+      R.enter(labs, phase, function (q) { q.style("opacity", 0); }, function (q) { q.style("opacity", 1); }, R.DUR * .6);
+      // etichetta Crimea
+      var cr = tiles.find(function (t) { return !t.m; });
+      if (cr) svg.append("text").attr("class", "tile-label").attr("x", X(cr.c) + s / 2).attr("y", Y(cr.r) + s / 2).attr("dy", "0.35em")
+        .attr("text-anchor", "middle").style("fill", "var(--ink-2)").style("font-weight", 500).style("font-size", narrow ? "10px" : null)
+        .style("paint-order", "stroke").style("stroke", "var(--bg)").style("stroke-width", "3px").text(cr.k);
+
+      listeners[0] = function () { cells.classed("is-dimmed", function (t) { return active && t.m !== active; }); };
+      listeners[0]();
+      cells.on("pointerenter pointerdown", function (e, t) {
+        if (!t.m) { setActive(null); tip.show(R.tipHTML({ title: t.k, note: t.note }), X(t.c) + s / 2, Y(t.r)); return; }
+        setActive(t.m); tip.show(tipFor(t.m, t), X(t.c) + s / 2, Y(t.r));
+      }).on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); setActive(null); } });
+    });
+
+    // ===== barre per macroarea (fanno anche da legenda) =====
+    var host2 = document.getElementById("bars");
+    var tip2 = R.tooltip(host2);
+    R.dismissOutside(host2, function () { tip2.hide(); setActive(null); });
+    R.responsive(host2, function (W, phase) {
+      var labW = 92, row = 30, bh = 18;
+      var H = row * macro.length;
+      var x = d3.scaleLinear().domain([0, 100]).range([0, Math.min(W, 340) - labW - 38]);
+      d3.select(host2).select("svg").remove();
+      var svg = d3.select(host2).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a barre: " + macro.map(function (m) { return m.k + " " + pf(m.v); }).join(", ") + ".");
+      svg.append("title").text("Favorevoli a escludere il russo per macroarea");
+      var g = svg.append("g").attr("transform", "translate(" + labW + ",0)");
+      var yy = function (i) { return i * row + (row - bh) / 2; };
+      g.append("g").selectAll("text").data(macro).join("text").attr("class", "tick-label").attr("x", -labW).attr("y", function (d, i) { return yy(i) + bh / 2; })
+        .attr("dy", "0.35em").style("fill", "var(--ink)").text(function (d) { return d.k; });
+      var bars = g.append("g").selectAll("path").data(macro).join("path").attr("class", "mark")
+        .style("fill", function (d) { return "var(--blue-" + d.st + ")"; });
+      R.enter(bars, phase, function (q) { q.attr("d", function (d, i) { return R.barPathH(0, yy(i), 0, bh, 2); }); },
+        function (q) {
+          if (q.attrTween) q.attrTween("d", function (d) { var i = macro.indexOf(d); return function (t) { return R.barPathH(0, yy(i), x(d.v) * t, bh, 2); }; });
+          else q.attr("d", function (d, i) { return R.barPathH(0, yy(i), x(d.v), bh, 2); });
+        });
+      var vals = g.append("g").selectAll("text").data(macro).join("text").attr("class", "val-label mark")
+        .attr("x", function (d) { return x(d.v) + 6; }).attr("y", function (d, i) { return yy(i) + bh / 2; }).attr("dy", "0.35em");
+      vals.each(function (d) { R.countUp(d3.select(this), d.v, pf, phase); });
+      g.append("line").attr("class", "baseline").attr("x1", .5).attr("x2", .5).attr("y1", 0).attr("y2", H);
+      listeners[1] = function () {
+        bars.classed("is-dimmed", function (d) { return active && d !== active; });
+        vals.classed("is-dimmed", function (d) { return active && d !== active; });
+      };
+      listeners[1]();
+      g.append("g").selectAll("rect").data(macro).join("rect").attr("class", "hit").attr("x", -labW).attr("width", W)
+        .attr("y", function (d, i) { return i * row; }).attr("height", row)
+        .on("pointerenter pointerdown", function (e, d) { setActive(d); tip2.show(tipFor(d), labW + x(d.v), yy(macro.indexOf(d))); })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip2.hide(); setActive(null); } });
+    });
+  }).catch(function (e) { R.fail("#map", e); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La caduta della cortina linguistica – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">In Polonia l’inglese prende il posto del russo</h1>
+    <p class="r-sub">Quota di ciascuna lingua sul totale delle lingue straniere insegnate nelle scuole primarie e secondarie polacche, in %. Anni scolastici prima e dopo la caduta del Muro di Berlino</p>
+  </header>
+
+  <figure class="r-chart" id="chart"></figure>
+  <p class="r-note" id="note"></p>
+
+  <footer class="r-foot">
+    <span>Fonte: A. Pawłowski per EFNIL, su dati Wróblewska-Pawlak e Strachanowska (2000)</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, pf = function (v) { return fmt(v, 0) + "%"; };
+  R.loadCSV("../data/polonia.csv").then(function (rows) {
+    var cols = Object.keys(rows[0]).filter(function (k) { return k !== "Lingua"; });
+    var A = cols[0], B = cols[1];
+    var all = rows.map(function (r) { return { k: r["Lingua"], a: R.num(r[A]), b: R.num(r[B]) }; });
+    var other = all.find(function (d) { return d.k === "Altre"; });
+    var data = all.filter(function (d) { return d !== other; });
+    var fall = d3.greatest(data, function (d) { return d.a - d.b; }); // il crollo maggiore (russo)
+    var rise = d3.greatest(data, function (d) { return d.b - d.a; });
+    if (other) d3.select("#note").text("Le altre lingue valgono l’" + pf(other.a) + " in entrambi gli anni. Le quote si riferiscono alle lingue insegnate, non alla percentuale di alunni.");
+
+    var host = document.getElementById("chart");
+    var tip = R.tooltip(host), clear = function () {};
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var labW = narrow ? 70 : 92, bh = 16, inner = 3, rowGap = 22;
+      var row = bh * 2 + inner + rowGap;
+      var m = { top: 4, right: narrow ? 8 : 150, bottom: 4, left: labW };
+      var H = m.top + m.bottom + row * data.length - rowGap + 6;
+      var w = W - m.left - m.right;
+      var x = d3.scaleLinear().domain([0, 100]).range([0, w - 92]);
+
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Grafico a barre: nelle scuole polacche il russo scende dall'" + pf(fall.a) + " delle lingue insegnate nel " + A + " al " + pf(fall.b) +
+          " nel " + B + ", mentre l'inglese sale dal " + pf(rise.a) + " al " + pf(rise.b) + ".");
+      svg.append("title").text("Lingue straniere insegnate nelle scuole polacche, " + A + " e " + B);
+      var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+      var y0 = function (i) { return i * row; };
+
+      g.append("g").selectAll("text").data(data).join("text").attr("class", "series-label").attr("x", -labW)
+        .attr("y", function (d, i) { return y0(i) + bh + inner / 2; }).attr("dy", "0.35em").text(function (d) { return d.k; });
+      var segs = [];
+      data.forEach(function (d, i) {
+        segs.push({ d: d, i: i, t: "a", v: d.a, y: y0(i) });
+        segs.push({ d: d, i: i, t: "b", v: d.b, y: y0(i) + bh + inner });
+      });
+      var bars = g.append("g").selectAll("path").data(segs).join("path").attr("class", "mark")
+        .style("fill", function (s) { return s.t === "a" ? "var(--grey-4)" : (s.d === fall ? "var(--red)" : "var(--blue)"); });
+      R.enter(bars, phase, function (s) { s.attr("d", function (q) { return R.barPathH(0, q.y, 0, bh, 2); }); },
+        function (s) {
+          if (s.attrTween) s.attrTween("d", function (q) { return function (t) { return R.barPathH(0, q.y, x(q.v) * t, bh, 2); }; });
+          else s.attr("d", function (q) { return R.barPathH(0, q.y, x(q.v), bh, 2); });
+        });
+      var vals = g.append("g").selectAll("text").data(segs).join("text").attr("class", function (s) { return "val-label mark" + (s.t === "a" ? " val-label--muted" : ""); })
+        .attr("x", function (s) { return x(s.v) + 6; }).attr("y", function (s) { return s.y + bh / 2; }).attr("dy", "0.35em");
+      vals.each(function (s) {
+        var el = d3.select(this);
+        var f = function (v) { return pf(v) + (s.i === 0 ? "  " + (s.t === "a" ? A : B) : ""); };
+        R.countUp(el, s.v, f, phase);
+      });
+      g.append("line").attr("class", "baseline").attr("x1", .5).attr("x2", .5).attr("y1", -2).attr("y2", H - m.top - m.bottom);
+
+      // annotazione: il crollo del russo
+      var an = g.append("g").attr("class", "anno");
+      var fi = data.indexOf(fall), fy = y0(fi) + bh + inner + bh / 2;
+      var axp = x(fall.b) + (narrow ? 44 : 50);
+      var diff = fall.b - fall.a;
+      var at = an.append("text").attr("x", axp).attr("y", fy).attr("dy", "0.35em").style("fill", "var(--red)");
+      at.append("tspan").attr("font-weight", 600).text("−" + fmt(-diff, 0) + " punti");
+      if (!narrow) at.append("tspan").text(" in " + (parseInt(B) - parseInt(A)) + " anni");
+      R.enter(an, phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, R.DUR * .8);
+
+      clear = function () { bars.classed("is-dimmed", false); vals.classed("is-dimmed", false); };
+      g.append("g").selectAll("rect").data(data).join("rect").attr("class", "hit").attr("x", -labW).attr("width", W)
+        .attr("y", function (d, i) { return y0(i) - rowGap / 2; }).attr("height", row)
+        .on("pointerenter pointerdown", function (e, d) {
+          bars.classed("is-dimmed", function (s) { return s.d !== d; }); vals.classed("is-dimmed", function (s) { return s.d !== d; });
+          var dd = d.b - d.a;
+          tip.show(R.tipHTML({ title: d.k, value: (dd > 0 ? "+" : dd < 0 ? "−" : "") + fmt(Math.abs(dd), 0), unit: "punti",
+            rows: [[A, pf(d.a)], [B, pf(d.b)]] }), x(Math.max(d.a, d.b)) + m.left, y0(data.indexOf(d)) + m.top);
+        })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+  }).catch(function (e) { R.fail("#chart", e); });
+})();
+</script>
+</body>
+</html>

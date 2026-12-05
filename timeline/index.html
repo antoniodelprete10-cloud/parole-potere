@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le parole del potere – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .tl { list-style: none; margin: 20px 0 0; padding: 0; position: relative; }
+  .tl::before { content: ""; position: absolute; left: 21px; top: 22px; bottom: 30px; width: 1px; background: var(--rule); }
+  .tl li { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 16px; padding: 0 0 22px; position: relative;
+           transition: opacity 180ms ease, transform 500ms cubic-bezier(.2,.7,.3,1); }
+  .tl li.pre { opacity: 0; transform: translateY(10px); }
+  .tl li.is-dimmed { opacity: .28; }
+  .tl .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--blue); color: var(--blue);
+            display: grid; place-items: center; position: relative; z-index: 1; }
+  .tl .ic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .tl li.hot .ic { border-color: var(--red); color: var(--red); }
+  .tl .when { font-size: 13px; font-weight: 700; color: var(--blue); letter-spacing: .01em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tl li.hot .when { color: var(--red); }
+  .tl .lang { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--rule);
+              border-radius: 10px; padding: 1px 8px; vertical-align: 1px; }
+  .tl h2 { font-family: var(--serif); font-size: 21px; line-height: 1.15; font-weight: 700; color: var(--title); margin: 4px 0 4px; }
+  .tl p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
+  .strip-head { font-size: 13px; color: var(--ink-2); margin: 0 0 4px; }
+  .seg { cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Ogni potere ha parlato la sua lingua</h1>
+    <p class="r-sub">Duemila anni di grandi egemonie linguistiche, in otto tappe</p>
+  </header>
+
+  <figure class="r-chart" id="strip" style="margin-top:24px">
+    <p class="strip-head" id="strip-head"></p>
+  </figure>
+  <ol class="tl" id="tl"></ol>
+
+  <footer class="r-foot">
+    <span>Fonte: sintesi storica Radar; per il 2022 Kyiv International Institute of Sociology</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar;
+  var ICONS = {
+    colonna: "M4 4h16M6 6.5h12M8 6.5v11M12 6.5v11M16 6.5v11M6 17.5h12M4 20h16",
+    libro: "M12 6.5C9.5 4.8 6.5 4.5 3.5 5.2v13c3-.7 6-.4 8.5 1.3M12 6.5c2.5-1.7 5.5-2 8.5-1.3v13c-3-.7-6-.4-8.5 1.3M12 6.5v13",
+    vela: "M3.5 16h17l-2.8 3.8H6.3zM12 3v13M12 4.5l6.5 9.5H12M12 6.5l-5.5 7.5H12",
+    corona: "M4 19h16M5 16.5L3.5 7.5l5 4L12 5l3.5 6.5 5-4-1.5 9z",
+    ingranaggio: "M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4",
+    blocchi: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M3.5 9h7M3.5 15h7M13.5 9h7M13.5 15h7",
+    muro: "M3 5h18v14H3zM3 9.7h18M3 14.3h18M8 5v4.7M16 9.7v4.6M8 14.3V19M13 5l-2 4.7 2.5 4.6-2 4.7",
+    fumetto: "M4 5h16v10.5H10l-5 4v-4H4zM8.5 8l7 4.5M15.5 8l-7 4.5"
+  };
+  function yearTxt(y) { return y < 0 ? (-y) + " a.C." : String(y); }
+
+  R.loadCSV("../data/timeline.csv").then(function (rows) {
+    var data = rows.map(function (r, i) {
+      return { i: i, a: +r["Inizio"], b: +r["Fine"], when: r["Periodo"], lang: r["Lingua"], title: r["Titolo"], text: r["Testo"], icon: r["Icona"] };
+    });
+    var lastStop = data[data.length - 1];
+    var half = data.filter(function (d) { return d.a >= 1900; }).length;
+    d3.select("#strip-head").text("Le tappe sulla linea del tempo: " + half + " su " + data.length + " cadono dopo il 1900");
+
+    // ---- schede ----
+    var li = d3.select("#tl").selectAll("li").data(data).join("li").attr("class", function (d) { return d === lastStop ? "hot" : null; });
+    li.append("div").attr("class", "ic").attr("aria-hidden", "true")
+      .html(function (d) { return '<svg viewBox="0 0 24 24"><path d="' + ICONS[d.icon] + '"/></svg>'; });
+    var body = li.append("div");
+    var w = body.append("div").attr("class", "when").text(function (d) { return d.when; });
+    w.append("span").attr("class", "lang").text(function (d) { return d.lang; });
+    body.append("h2").text(function (d) { return d.title; });
+    body.append("p").text(function (d) { return d.text; });
+    if (!R.reduced) {
+      li.classed("pre", true);
+      li.each(function (d) {
+        var el = this;
+        R.onFirstView(el, function () { setTimeout(function () { el.classList.remove("pre"); R.scheduleHeight(); }, 60); });
+      });
+    }
+
+    // ---- striscia del tempo ----
+    var host = document.getElementById("strip");
+    var tip = R.tooltip(host), clear = function () {};
+    function highlight(d) { li.classed("is-dimmed", function (q) { return d && q !== d; }); }
+    R.dismissOutside(host, function () { tip.hide(); clear(); });
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var m = { top: 10, right: 12, bottom: 22, left: 12 }, H = 58;
+      var x = d3.scaleLinear().domain([-150, 2050]).range([m.left, W - m.right]);
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+        .attr("aria-label", "Linea del tempo dal " + yearTxt(data[0].a) + " al " + lastStop.b + ": " + data.map(function (d) { return d.when + ", " + d.title.toLowerCase(); }).join("; ") + ".");
+      svg.append("title").text("Le otto tappe sulla linea del tempo");
+      var cy = m.top + 12;
+      svg.append("line").attr("class", "baseline").attr("x1", x(-150)).attr("x2", x(2050)).attr("y1", cy + .5).attr("y2", cy + .5).style("stroke", "var(--grey-4)");
+      var ticks = narrow ? [0, 1000, 2000] : [0, 500, 1000, 1500, 2000];
+      svg.selectAll(".tk").data(ticks).join("line").attr("class", "tk").attr("x1", function (d) { return Math.round(x(d)) + .5; })
+        .attr("x2", function (d) { return Math.round(x(d)) + .5; }).attr("y1", cy).attr("y2", cy + 5).style("stroke", "var(--ink-2)");
+      svg.selectAll(".tl-t").data(ticks).join("text").attr("class", "tick-label tl-t").attr("x", function (d) { return x(d); }).attr("y", H - 4)
+        .attr("text-anchor", "middle").text(function (d) { return d === 0 ? "anno 0" : d; });
+      var segs = svg.append("g").selectAll("g").data(data).join("g").attr("class", "seg mark");
+      segs.append("rect").attr("x", function (d) { return x(d.a) - 4; }).attr("width", function (d) { return Math.max(8, x(d.b) - x(d.a) + 8); })
+        .attr("y", cy - 4).attr("height", 8).attr("rx", 4)
+        .style("fill", function (d) { return d === lastStop ? "var(--red)" : "var(--blue)"; })
+        .style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+      segs.each(function (d, i) {
+        R.enter(d3.select(this), phase, function (s) { s.style("opacity", 0); }, function (s) { s.style("opacity", 1); }, i * 70);
+      });
+      clear = function () { segs.classed("is-dimmed", false); highlight(null); };
+      segs.append("rect").attr("class", "hit").attr("x", function (d) { return x(d.a) - 8; }).attr("width", function (d) { return Math.max(12, x(d.b) - x(d.a) + 16); })
+        .attr("y", 0).attr("height", cy + 14)
+        .on("pointerenter pointerdown", function (e, d) {
+          segs.classed("is-dimmed", function (q) { return q !== d; }); highlight(d);
+          tip.show(R.tipHTML({ title: d.when, value: d.lang, note: d.title }), x((d.a + d.b) / 2), cy);
+        })
+        .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+    });
+  }).catch(function (e) { R.fail("#strip", e); });
+})();
+</script>
+</body>
+</html>

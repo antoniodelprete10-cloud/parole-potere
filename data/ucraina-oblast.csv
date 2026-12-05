@@ -1,0 +1,27 @@
+Oblast;Macroarea;Col;Riga;Nota
+Volinia;Ovest;0;0;
+Rivne;Ovest;1;0;
+Žytomyr;Centro-Nord;2;0;
+Kyiv (regione);Centro-Nord;3;0;
+Černihiv;Centro-Nord;4;0;
+Sumy;Centro-Nord;5;0;
+Leopoli;Ovest;0;1;
+Ternopil;Ovest;1;1;
+Chmel’nyc’kyj;Ovest;2;1;
+Kyiv (città);Kyiv;3;1;
+Čerkasy;Centro-Nord;4;1;
+Poltava;Centro-Nord;5;1;
+Charkiv;Est;6;1;
+Luhans’k;Est;7;1;Quasi interamente occupata: nel campione quasi nessun residente
+Transcarpazia;Ovest;0;2;
+Ivano-Frankivs’k;Ovest;1;2;
+Černivci;Ovest;2;2;
+Vinnycja;Centro-Nord;3;2;
+Kirovohrad;Centro-Nord;4;2;
+Dnipropetrovs’k;Basso Dnipro;5;2;
+Donec’k;Est;6;2;In parte occupata: rilevati solo i residenti nelle aree sotto controllo di Kyiv
+Odessa;Sud;3;3;
+Mykolaïv;Sud;4;3;
+Cherson;Sud;4;4;In parte occupata: rilevati solo i residenti nelle aree sotto controllo di Kyiv
+Zaporižžja;Basso Dnipro;5;3;In parte occupata: rilevati solo i residenti nelle aree sotto controllo di Kyiv
+Crimea;;5;4;Occupata dalla Russia dal 2014: esclusa dall’indagine

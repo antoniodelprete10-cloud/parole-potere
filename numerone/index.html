@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quasi tutti studiano inglese – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .nr { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 28px; align-items: center; margin-top: 18px; }
+  .nr .r-big { margin: 0; display: block; }
+  .nr .r-big__num { font-size: clamp(88px, 22vw, 132px); color: var(--blue); display: block; letter-spacing: -0.04em; }
+  .nr .r-big__label { display: block; font-size: 17px; line-height: 1.4; color: var(--ink); max-width: 420px; margin-top: 8px; }
+  @media (max-width: 519px) { .nr { grid-template-columns: 1fr; gap: 18px; } #waffle { max-width: 200px; } }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Nelle scuole europee l’inglese è per quasi tutti</h1>
+  </header>
+  <div class="nr">
+    <div class="r-big" id="big">
+      <span class="r-big__num" id="big-num" aria-hidden="true">&nbsp;</span>
+      <span class="r-big__label" id="big-label"></span>
+    </div>
+    <figure class="r-chart" id="waffle" style="margin:0"></figure>
+  </div>
+  <div class="r-key"><span><i class="sw" style="background:var(--blue)"></i>Studia inglese</span><span><i class="sw" style="background:var(--grey-5)"></i>Non lo studia</span></div>
+
+  <footer class="r-foot">
+    <span id="src">Fonte: Eurostat, statistiche sull’apprendimento delle lingue straniere</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  R.loadCSV("../data/numerone.csv").then(function (rows) {
+    var v = R.num(rows[0]["Valore"]), year = +rows[0]["Anno"];
+    var n = Math.round(v);
+    var big = d3.select("#big-num"), f = function (x) { return fmt(x, 0) + "%"; };
+    d3.select("#big-label").text("degli studenti delle scuole superiori a indirizzo generale dell’Unione europea studia l’inglese (anno scolastico " +
+      (year - 1) + "/" + String(year).slice(2) + "; il dato esatto è " + fmt(v, 1) + "%)");
+    d3.select("#big").attr("aria-label", fmt(v, 1) + "% degli studenti delle superiori a indirizzo generale dell'Ue studia inglese, " + year);
+    if (R.reduced) big.text(f(n));
+    else { big.text(f(0)); R.onFirstView(document.getElementById("big"), function () { R.countUp(big, n, f, "play"); }); }
+
+    var host = document.getElementById("waffle");
+    R.responsive(host, function (W, phase) {
+      var S = Math.min(W, 200), gap = 3, c = (S - 9 * gap) / 10;
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).append("svg").attr("width", S).attr("height", S).attr("role", "img")
+        .attr("aria-label", "Su 100 studenti, " + n + " studiano inglese");
+      svg.append("title").text("Su 100 studenti, " + n + " studiano inglese");
+      var cells = svg.selectAll("rect").data(d3.range(100)).join("rect")
+        .attr("x", function (i) { return (i % 10) * (c + gap); }).attr("y", function (i) { return Math.floor(i / 10) * (c + gap); })
+        .attr("width", c).attr("height", c).attr("rx", 2);
+      R.enter(cells, phase, function (s) { s.style("fill", "var(--grey-5)"); },
+        function (s) {
+          if (s.delay) s.delay(function (i) { return i * 6; });
+          s.style("fill", function (i) { return i < n ? "var(--blue)" : "var(--grey-5)"; });
+        });
+    });
+  }).catch(function (e) { R.fail("#waffle", e); });
+})();
+</script>
+</body>
+</html>

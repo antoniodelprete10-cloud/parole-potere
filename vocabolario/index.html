@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L’inglese conquista il vocabolario – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .r-panels .r-chart__sub { min-height: 3.9em; }
+  @media (max-width: 559px) { .r-panels .r-chart__sub { min-height: 0; } }
+  .sw--hatch-blue { background: repeating-linear-gradient(135deg, var(--blue) 0 2px, var(--bg) 2px 4px); border: 1px solid var(--blue); }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title" id="title">L’inglese conquista il vocabolario italiano</h1>
+    <p class="r-sub">Anglicismi non adattati (le parole inglesi usate così come sono, da «weekend» a «computer») nei dizionari della lingua italiana</p>
+  </header>
+
+  <div class="r-panels">
+    <figure class="r-chart" id="pA">
+      <p class="r-chart__head">Nel Devoto-Oli</p>
+      <p class="r-chart__sub">Anglicismi registrati nelle edizioni elettroniche del dizionario</p>
+      <div class="r-key" id="keyA"><span><i class="sw sw--hatch-blue"></i>Valori approssimati</span></div>
+    </figure>
+    <figure class="r-chart" id="pB">
+      <p class="r-chart__head">Le nuove entrate</p>
+      <p class="r-chart__sub">Anglicismi entrati in italiano, per periodo della prima attestazione</p>
+    </figure>
+    <figure class="r-chart" id="pC">
+      <p class="r-chart__head">Gli ultimi arrivi</p>
+      <p class="r-chart__sub">Nuovi prestiti registrati nel 2000-2001, per lingua d’origine</p>
+    </figure>
+  </div>
+  <p class="r-note" id="note"></p>
+
+  <footer class="r-foot">
+    <span>Fonti: A. Zoppetti, «Diciamolo in italiano», Hoepli 2017 (Devoto-Oli); A. Bistarelli, «inTRAlinea», 2008; T. De Mauro e M. Mancini, «Dizionario delle parole straniere nella lingua italiana», citato da S. Ondelli, Treccani 2018</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt, f0 = function (v) { return fmt(v, 0); };
+  var uid = 0;
+
+  R.loadCSV("../data/anglicismi.csv").then(function (rows) {
+    var all = rows.map(function (r) { return { p: r["Pannello"], k: r["Etichetta"], v: R.num(r["Valore"]), note: r["Nota"] }; });
+    var A = all.filter(function (d) { return d.p === "A"; }), B = all.filter(function (d) { return d.p === "B"; }), C = all.filter(function (d) { return d.p === "C"; });
+    var ratio = A[1].v / A[0].v;
+    var span = function (k) { var y = k.split("-").map(Number); return y[1] - y[0] + 1; };
+    B.forEach(function (d) { d.perYear = d.v / span(d.k); });
+    d3.select("#note").text("I due periodi del secondo grafico hanno durata diversa: in media " + f0(B[0].perYear) + " nuovi anglicismi l’anno negli anni Ottanta, " +
+      f0(B[1].perYear) + " tra il 1990 e il 2003. I tre grafici vengono da rilevazioni diverse e non sono confrontabili tra loro.");
+    if (ratio > 2) d3.select("#title").text("In meno di trent’anni gli anglicismi nel dizionario sono più che raddoppiati");
+
+    // ---- barre verticali (pannelli A e C) ----
+    function vbars(id, data, opts) {
+      var host = document.getElementById(id);
+      var tip = R.tooltip(host), clear = function () {};
+      R.dismissOutside(host, function () { tip.hide(); clear(); });
+      var hi = data[opts.hi];
+      R.responsive(host, function (W, phase) {
+        var H = W < 400 ? 170 : 210, m = { top: 22, right: 0, bottom: 24, left: 0 };
+        var w = W, h = H - m.top - m.bottom;
+        var x = d3.scaleBand().domain(data.map(function (d) { return d.k; })).range([0, Math.min(w, 220)]).paddingInner(.28).paddingOuter(.05);
+        var y = d3.scaleLinear().domain([0, d3.max(data, function (d) { return d.v; })]).range([h, 0]);
+        uid++;
+        d3.select(host).select("svg").remove();
+        var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img").attr("aria-label", opts.aria);
+        svg.append("title").text(opts.title);
+        var key = host.querySelector(".r-key"); if (key) host.appendChild(key);
+        var defs = svg.append("defs");
+        if (opts.approx) {
+          ["blue", "grey-4"].forEach(function (c) {
+            var pt = defs.append("pattern").attr("id", "h-" + c + uid).attr("patternUnits", "userSpaceOnUse").attr("width", 5).attr("height", 5).attr("patternTransform", "rotate(45)");
+            pt.append("rect").attr("width", 5).attr("height", 5).style("fill", "var(--" + c + ")").style("opacity", .28);
+            pt.append("rect").attr("width", 2.5).attr("height", 5).style("fill", "var(--" + c + ")");
+          });
+        }
+        var g = svg.append("g").attr("transform", "translate(" + m.left + "," + m.top + ")");
+        var col = function (d) { var c = d === hi ? (opts.color || "blue") : "grey-4"; return opts.approx ? "url(#h-" + c + uid + ")" : "var(--" + c + ")"; };
+        var bars = g.append("g").selectAll("path").data(data).join("path").attr("class", "mark").style("fill", col)
+          .style("stroke", function (d) { return opts.approx ? "var(--" + (d === hi ? (opts.color || "blue") : "grey-4") + ")" : null; }).attr("stroke-width", opts.approx ? 1 : 0);
+        R.enter(bars, phase, function (s) { s.attr("d", function (d) { return R.barPathV(x(d.k), h, x.bandwidth(), 0, 2); }); },
+          function (s) {
+            if (s.attrTween) s.attrTween("d", function (d) { return function (t) { var hh = (h - y(d.v)) * t; return R.barPathV(x(d.k), h - hh, x.bandwidth(), hh, 2); }; });
+            else s.attr("d", function (d) { return R.barPathV(x(d.k), y(d.v), x.bandwidth(), h - y(d.v), 2); });
+          });
+        g.append("line").attr("class", "baseline").attr("x1", 0).attr("x2", x.range()[1]).attr("y1", h + .5).attr("y2", h + .5);
+        var vals = g.append("g").selectAll("text").data(data).join("text").attr("class", "val-label mark").attr("text-anchor", "middle")
+          .attr("x", function (d) { return x(d.k) + x.bandwidth() / 2; }).attr("y", function (d) { return y(d.v) - 7; });
+        vals.each(function (d) { R.countUp(d3.select(this), d.v, function (v) { return (opts.approx ? "circa " : "") + f0(v); }, phase); });
+        g.append("g").selectAll("text").data(data).join("text").attr("class", "tick-label").attr("text-anchor", "middle")
+          .attr("x", function (d) { return x(d.k) + x.bandwidth() / 2; }).attr("y", h + 17)
+          .style("fill", function (d) { return d === hi ? "var(--ink)" : null; }).style("font-weight", function (d) { return d === hi ? 600 : null; })
+          .text(function (d) { return d.k; });
+        clear = function () { bars.classed("is-dimmed", false); vals.classed("is-dimmed", false); };
+        g.append("g").selectAll("rect").data(data).join("rect").attr("class", "hit").attr("x", function (d) { return x(d.k) - 6; }).attr("width", x.bandwidth() + 12)
+          .attr("y", -m.top).attr("height", H)
+          .on("pointerenter pointerdown", function (e, d) {
+            bars.classed("is-dimmed", function (q) { return q !== d; }); vals.classed("is-dimmed", function (q) { return q !== d; });
+            tip.show(R.tipHTML({ title: opts.tipTitle(d), value: (opts.approx ? "circa " : "") + f0(d.v), unit: opts.unit, note: d.note || null }),
+              x(d.k) + x.bandwidth() / 2, y(d.v) + m.top);
+          })
+          .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+      });
+    }
+
+    vbars("pA", A, {
+      hi: 1, approx: true, unit: "anglicismi", title: "Anglicismi non adattati nel Devoto-Oli",
+      tipTitle: function (d) { return "Devoto-Oli, " + d.k; },
+      aria: "Grafico a barre: gli anglicismi non adattati nel Devoto-Oli passano da circa " + f0(A[0].v) + " nel " + A[0].k + " a circa " + f0(A[1].v) + " nel " + A[1].k + "."
+    });
+    vbars("pC", C, {
+      hi: 0, unit: "nuovi prestiti", title: "Nuovi prestiti 2000-2001 per lingua d'origine",
+      tipTitle: function (d) { return d.k; },
+      aria: "Grafico a barre: nel 2000-2001 entrano in italiano " + f0(C[0].v) + " nuovi prestiti dall'inglese e " + f0(C[1].v) + " dal francese."
+    });
+
+    // ---- barre orizzontali (pannello B) ----
+    (function () {
+      var host = document.getElementById("pB");
+      var tip = R.tooltip(host), clear = function () {};
+      R.dismissOutside(host, function () { tip.hide(); clear(); });
+      var hi = B[B.length - 1];
+      R.responsive(host, function (W, phase) {
+        var row = 58, bh = 22;
+        var H = row * B.length + 4;
+        var x = d3.scaleLinear().domain([0, d3.max(B, function (d) { return d.v; })]).range([0, Math.min(W, 260) - 48]);
+        d3.select(host).select("svg").remove();
+        var svg = d3.select(host).insert("svg", ".r-tip").attr("width", W).attr("height", H).attr("role", "img")
+          .attr("aria-label", "Grafico a barre: " + f0(B[0].v) + " anglicismi non adattati entrati in italiano nel " + B[0].k + ", " + f0(B[1].v) + " nel " + B[1].k + ".");
+        svg.append("title").text("Anglicismi non adattati per periodo di prima attestazione");
+        var g = svg.append("g").attr("transform", "translate(0,2)");
+        var yy = function (i) { return i * row + 18; };
+        g.append("g").selectAll("text").data(B).join("text").attr("class", "tick-label").attr("x", 0).attr("y", function (d, i) { return yy(i) - 6; })
+          .style("fill", function (d) { return d === hi ? "var(--ink)" : null; }).style("font-weight", function (d) { return d === hi ? 600 : null; })
+          .text(function (d) { return d.k; });
+        var bars = g.append("g").selectAll("path").data(B).join("path").attr("class", "mark")
+          .style("fill", function (d) { return d === hi ? "var(--blue)" : "var(--grey-4)"; });
+        R.enter(bars, phase, function (s) { s.attr("d", function (d, i) { return R.barPathH(0, yy(i), 0, bh, 2); }); },
+          function (s) {
+            if (s.attrTween) s.attrTween("d", function (d) { var i = B.indexOf(d); return function (t) { return R.barPathH(0, yy(i), x(d.v) * t, bh, 2); }; });
+            else s.attr("d", function (d, i) { return R.barPathH(0, yy(i), x(d.v), bh, 2); });
+          });
+        var vals = g.append("g").selectAll("text").data(B).join("text").attr("class", "val-label mark")
+          .attr("x", function (d) { return x(d.v) + 6; }).attr("y", function (d, i) { return yy(i) + bh / 2; }).attr("dy", "0.35em");
+        vals.each(function (d) { R.countUp(d3.select(this), d.v, f0, phase); });
+        clear = function () { bars.classed("is-dimmed", false); vals.classed("is-dimmed", false); };
+        g.append("g").selectAll("rect").data(B).join("rect").attr("class", "hit").attr("x", 0).attr("width", W)
+          .attr("y", function (d, i) { return i * row; }).attr("height", row)
+          .on("pointerenter pointerdown", function (e, d) {
+            bars.classed("is-dimmed", function (q) { return q !== d; }); vals.classed("is-dimmed", function (q) { return q !== d; });
+            tip.show(R.tipHTML({ title: d.k, value: f0(d.v), unit: "anglicismi", rows: [["In media all’anno", f0(d.perYear)]], note: d.note || null }),
+              Math.min(x(d.v), W - 40), yy(B.indexOf(d)));
+          })
+          .on("pointerleave", function (e) { if (e.pointerType === "mouse") { tip.hide(); clear(); } });
+      });
+    })();
+  }).catch(function (e) { R.fail("#pA", e); });
+})();
+</script>
+</body>
+</html>
